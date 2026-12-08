@@ -1,0 +1,796 @@
+---
+title: "M15 - Structural Model and Hypothesis Testing with Case 31"
+subtitle: "Step 2 of the Two-Step Structural Equation Modeling Approach"
+author: "Grace Sen"
+date: today
+output-file: index.html
+format:
+  html:
+    toc: true
+    toc-title: "Contents"
+    toc-depth: 3
+    number-sections: true
+    smooth-scroll: true
+    code-fold: true
+    code-summary: "Show R code"
+    embed-resources: true
+    theme: cosmo
+execute:
+  echo: true
+  warning: false
+  message: false
+---
+
+## Purpose and Case Context
+
+Employees Federal Credit Union (EFCU) wanted to understand how members evaluate its employees, loan processing, management, and operations. This report completes Step 2 of the two-step SEM process by using the measurement-model findings from M13 to test a structural model.
+
+The M13 results supported **Employee Proficiencies** as a latent construct measured by Q3-Q6. The proposed **Operational Effectiveness** factor was not reliable enough to keep as a latent construct because several indicators were weak or used different response formats.
+
+For this reason, Q32, *“The Credit Union is prompt in processing loan applications,”* is used as an observed measure of operational effectiveness. Q32 fits the meaning of operational efficiency and had the strongest acceptable loading among Q31-Q34 in the M13 analysis. It is treated as an observed variable, not a latent construct.
+
+## Learning Notes: Structural Equation Modeling
+
+SEM combines a measurement model with a structural model. The measurement model checks whether the indicators measure the intended construct, while the structural model tests relationships among the variables.
+
+Because Case 31 uses cross-sectional survey data, the results show associations rather than cause-and-effect relationships. A significant indirect effect may support the proposed process, but it cannot prove causality.
+
+## Case 31 Hypotheses and Model Rationale
+
+The primary model represents the following case-based relationships.
+
+| Hypothesis or research question | Predictor | Outcome | Variable type | Expected relationship | Planned test |
+|---|---|---|---|---|---|
+| R3/R6 integrated relationship | Employee Proficiencies | Q32 processing promptness | Latent to observed | Positive | Structural path |
+| H5b | Q32 processing promptness | Q37r overall management and operations rating | Observed to observed | Positive | Structural path |
+| R3/R6 integrated direct relationship | Employee Proficiencies | Q37r overall rating | Latent to observed | Positive | Structural path |
+| Integrated indirect relationship | Employee Proficiencies through Q32 | Q37r overall rating | Indirect association | Positive | Defined indirect effect |
+| H1-related contextual control | Q27 current EFCU loan status | Q32 and Q37r | Observed control | Non-directional | Control coefficient |
+| R4 | Q38 headquarters-area residence | Q32 and Q37r | Observed control | Non-directional | Control coefficient |
+
+Q27 is included as a control because current borrowers may have more experience with loan processing. Q38 is included to examine whether living near headquarters is related to member evaluations.
+
+An alternative model also tests H5a-H5d by using Q31-Q34 as separate observed predictors of Q37r. These items are not treated as a latent factor.
+
+## Constructs, Indicators, and Variable Roles
+
+| Variable | Role in this report | Coding used for analysis |
+|---|---|---|
+| Q3-Q6 | Indicators of latent Employee Proficiencies | Higher values indicate more favorable evaluations |
+| Q32 | Observed operational-effectiveness mediator | Higher values indicate stronger agreement that applications are processed promptly |
+| Q37r | Observed endogenous overall evaluation | Reverse-coded so higher values indicate a better overall evaluation |
+| Q27 | Observed control: current EFCU loan status | 1 = currently has an EFCU loan; 0 = does not |
+| Q38 | Observed control: headquarters-area residence | 1 = lives in headquarters area; 0 = lives elsewhere |
+| Q31-Q34 | Separate observed predictors in the alternative H5 model | Higher values indicate more favorable evaluations |
+
+## Proposed Structural Model
+
+The main model includes a direct path from Employee Proficiencies to Q37r and an indirect path through Q32. Q27 and Q38 are included as controls.
+
+```{mermaid}
+flowchart LR
+  Q3[Q3] --> EP((Employee Proficiencies))
+  Q4[Q4] --> EP
+  Q5[Q5] --> EP
+  Q6[Q6] --> EP
+  EP --> Q32[Q32: Processing Promptness]
+  EP --> Q37[Q37r: Overall Evaluation]
+  Q32 --> Q37
+  Loan[Q27: Current Loan] --> Q32
+  Loan --> Q37
+  Residence[Q38: Residence] --> Q32
+  Residence --> Q37
+```
+
+The indirect path tests whether better employee evaluations are connected with better overall evaluations partly through perceived loan-processing promptness.
+
+## Data and Software
+
+The analysis uses the original Case 31 SPSS file and the R packages listed below. If a package is missing, run the commented installation command once in the R Console.
+
+```{r}
+# Run once in the R Console if needed:
+# install.packages(c("haven", "dplyr", "tidyr", "purrr", "tibble",
+#                    "ggplot2", "lavaan", "psych", "knitr"))
+
+library(haven)
+library(dplyr)
+library(tidyr)
+library(purrr)
+library(tibble)
+library(ggplot2)
+library(lavaan)
+library(psych)
+library(knitr)
+```
+
+## Data Preparation
+
+### Import and Variable Verification
+
+For this report, place the data file in a folder named `data` and name it `Case31_efcu.sav`. The code also checks the original filename as a backup.
+
+```{r}
+candidate_paths <- c(
+  "data/Case31_efcu.sav",
+  "data/Case 31 Data_efcu_4(1).sav",
+  "Case31_efcu.sav",
+  "Case 31 Data_efcu_4(1).sav"
+)
+
+data_path <- candidate_paths[file.exists(candidate_paths)][1]
+
+if (is.na(data_path)) {
+  stop(
+    "Case 31 data file not found. Put the .sav file in the data folder and name it Case31_efcu.sav."
+  )
+}
+
+case31_raw <- read_sav(data_path)
+names(case31_raw) <- tolower(names(case31_raw))
+
+tibble(
+  File = data_path,
+  Respondents = nrow(case31_raw),
+  Variables = ncol(case31_raw)
+) |>
+  kable(caption = "Imported Case 31 data")
+```
+
+```{r}
+required_source_vars <- c(
+  "q3", "q4", "q5", "q6", "q27", "q31", "q32", "q33", "q34", "q38"
+)
+
+missing_source_vars <- setdiff(required_source_vars, names(case31_raw))
+if (length(missing_source_vars) > 0) {
+  stop("Required variables are missing: ", paste(missing_source_vars, collapse = ", "))
+}
+
+if (!"q37_r" %in% names(case31_raw) && !"q37" %in% names(case31_raw)) {
+  stop("The data must contain q37_r or q37.")
+}
+
+variable_inventory <- tibble(
+  Variable = names(case31_raw),
+  R_type = map_chr(case31_raw, ~ paste(class(.x), collapse = ", "))
+) |>
+  filter(Variable %in% c(required_source_vars, "q37", "q37_r"))
+
+variable_inventory |>
+  kable(caption = "Names and data types of structural-model variables")
+```
+
+### Recoding Decisions
+
+Q27 and Q38 are recoded into simple 0/1 control variables. Q37r is taken from the source file when available; otherwise, it is recreated from Q37 after treating code 6 as missing.
+
+```{r}
+q37r_source <- if ("q37_r" %in% names(case31_raw)) {
+  as.numeric(case31_raw$q37_r)
+} else {
+  q37_numeric <- as.numeric(case31_raw$q37)
+  ifelse(q37_numeric %in% 1:5, 6 - q37_numeric, NA_real_)
+}
+
+case31 <- case31_raw |>
+  transmute(
+    q3 = as.numeric(q3),
+    q4 = as.numeric(q4),
+    q5 = as.numeric(q5),
+    q6 = as.numeric(q6),
+    q31 = as.numeric(q31),
+    q32 = as.numeric(q32),
+    q33 = as.numeric(q33),
+    q34 = as.numeric(q34),
+    q37r = q37r_source,
+    loan_status = case_when(
+      as.numeric(q27) == 1 ~ 1,
+      as.numeric(q27) == 2 ~ 0,
+      TRUE ~ NA_real_
+    ),
+    residence = case_when(
+      as.numeric(q38) == 1 ~ 1,
+      as.numeric(q38) == 2 ~ 0,
+      TRUE ~ NA_real_
+    )
+  )
+
+recode_check <- tibble(
+  Analysis_variable = c("loan_status", "residence", "q37r"),
+  Minimum = c(min(case31$loan_status, na.rm = TRUE),
+              min(case31$residence, na.rm = TRUE),
+              min(case31$q37r, na.rm = TRUE)),
+  Maximum = c(max(case31$loan_status, na.rm = TRUE),
+              max(case31$residence, na.rm = TRUE),
+              max(case31$q37r, na.rm = TRUE)),
+  Missing = c(sum(is.na(case31$loan_status)),
+              sum(is.na(case31$residence)),
+              sum(is.na(case31$q37r)))
+)
+
+recode_check |>
+  kable(caption = "Verification of recoded structural variables")
+```
+
+### Missingness and Distributions
+
+```{r}
+analysis_vars <- c(
+  "q3", "q4", "q5", "q6", "q31", "q32", "q33", "q34",
+  "q37r", "loan_status", "residence"
+)
+
+descriptive_table <- map_dfr(analysis_vars, function(item) {
+  x <- case31[[item]]
+  tibble(
+    Variable = item,
+    N = sum(!is.na(x)),
+    Missing = sum(is.na(x)),
+    Mean = mean(x, na.rm = TRUE),
+    SD = sd(x, na.rm = TRUE),
+    Minimum = min(x, na.rm = TRUE),
+    Maximum = max(x, na.rm = TRUE)
+  )
+})
+
+descriptive_table |>
+  mutate(across(c(Mean, SD), ~ round(.x, 2))) |>
+  kable(caption = "Descriptive statistics and missingness")
+```
+
+```{r}
+frequency_table <- map_dfr(analysis_vars, function(item) {
+  case31 |>
+    count(Response = .data[[item]], name = "n", .drop = FALSE) |>
+    mutate(Variable = item, Percent = 100 * n / sum(n), .before = 1)
+})
+
+frequency_table |>
+  mutate(Percent = round(Percent, 1)) |>
+  kable(caption = "Frequency distributions of analysis variables")
+```
+
+## Measurement-Model Review
+
+The structural model keeps the Employee Proficiencies factor supported in M13. The factor is checked again with WLSMV because Q3-Q6 are ordinal variables.
+
+```{r}
+employee_items <- c("q3", "q4", "q5", "q6")
+
+employee_measurement_model <- '
+  Employee_Proficiencies =~ q3 + q4 + q5 + q6
+'
+
+employee_cfa <- cfa(
+  model = employee_measurement_model,
+  data = case31,
+  ordered = employee_items,
+  estimator = "WLSMV",
+  missing = "pairwise",
+  std.lv = TRUE
+)
+
+stopifnot(lavInspect(employee_cfa, "converged"))
+```
+
+```{r}
+employee_fit_values <- fitMeasures(employee_cfa)
+
+pick_fit <- function(values, ...) {
+  candidates <- c(...)
+  available <- candidates[candidates %in% names(values)]
+  if (length(available) == 0) return(NA_real_)
+  unname(values[available[1]])
+}
+
+employee_fit_table <- tibble(
+  Measure = c("Chi-square", "Degrees of freedom", "p-value", "CFI", "TLI", "RMSEA", "SRMR"),
+  Value = c(
+    pick_fit(employee_fit_values, "chisq.scaled", "chisq"),
+    pick_fit(employee_fit_values, "df.scaled", "df"),
+    pick_fit(employee_fit_values, "pvalue.scaled", "pvalue"),
+    pick_fit(employee_fit_values, "cfi.scaled", "cfi.robust", "cfi"),
+    pick_fit(employee_fit_values, "tli.scaled", "tli.robust", "tli"),
+    pick_fit(employee_fit_values, "rmsea.scaled", "rmsea.robust", "rmsea"),
+    pick_fit(employee_fit_values, "srmr")
+  )
+)
+
+employee_fit_table |>
+  mutate(Value = round(Value, 3)) |>
+  kable(caption = "Employee Proficiencies measurement-model fit")
+```
+
+```{r}
+employee_loadings <- parameterEstimates(employee_cfa, standardized = TRUE) |>
+  filter(op == "=~") |>
+  transmute(
+    Factor = lhs,
+    Indicator = rhs,
+    Estimate = est,
+    SE = se,
+    p_value = pvalue,
+    Std_all = std.all,
+    Assessment = case_when(
+      abs(Std_all) >= .70 ~ "Strong",
+      abs(Std_all) >= .50 ~ "Acceptable",
+      TRUE ~ "Concern (< .50)"
+    )
+  )
+
+employee_loadings |>
+  mutate(across(c(Estimate, SE, p_value, Std_all), ~ round(.x, 3))) |>
+  kable(caption = "Employee Proficiencies standardized loadings")
+```
+
+```{r}
+employee_alpha <- psych::alpha(
+  as.data.frame(case31[employee_items]),
+  check.keys = FALSE,
+  warnings = FALSE,
+  na.rm = TRUE
+)$total$raw_alpha
+
+lambda <- employee_loadings$Std_all
+error_variance <- 1 - lambda^2
+employee_cr <- sum(lambda)^2 / (sum(lambda)^2 + sum(error_variance))
+employee_ave <- mean(lambda^2)
+
+tibble(
+  Cronbach_alpha = employee_alpha,
+  Composite_reliability = employee_cr,
+  AVE = employee_ave,
+  Reliability_assessment = if_else(
+    employee_alpha >= .70 & employee_cr >= .70,
+    "Meets the .70 guidelines",
+    "Does not meet all .70 guidelines"
+  ),
+  Convergent_validity = if_else(
+    employee_ave >= .50,
+    "AVE meets the .50 guideline",
+    "AVE is below the .50 guideline"
+  )
+) |>
+  mutate(across(c(Cronbach_alpha, Composite_reliability, AVE), ~ round(.x, 3))) |>
+  kable(caption = "Employee Proficiencies reliability and convergent validity")
+```
+
+Operational Effectiveness is not used as a latent factor because it did not perform well in M13. Q32 is used openly as a single observed item.
+
+## Primary Structural Model
+
+### lavaan Specification
+
+The syntax below combines the retained measurement model with the structural paths. The labels `a`, `b`, and `cprime` are used to calculate the indirect and total effects.
+
+```{r}
+sem_model <- '
+  # Measurement portion retained from M13
+  Employee_Proficiencies =~ q3 + q4 + q5 + q6
+
+  # Structural portion
+  q32 ~ a*Employee_Proficiencies + loan_q32*loan_status + residence_q32*residence
+  q37r ~ b*q32 + cprime*Employee_Proficiencies + loan_q37*loan_status + residence_q37*residence
+
+  # Indirect and total associations
+  indirect := a*b
+  total := cprime + (a*b)
+'
+
+cat(sem_model)
+```
+
+### Estimation
+
+Q3-Q6, Q32, and Q37r are ordinal, so the model uses the robust weighted least-squares estimator (`WLSMV`) with pairwise present data.
+
+```{r}
+ordered_sem_variables <- c(employee_items, "q32", "q37r")
+
+sem_fit <- sem(
+  model = sem_model,
+  data = case31,
+  ordered = ordered_sem_variables,
+  estimator = "WLSMV",
+  missing = "pairwise",
+  std.lv = TRUE
+)
+
+stopifnot(lavInspect(sem_fit, "converged"))
+```
+
+## Results
+
+### Structural-Model Fit
+
+```{r}
+sem_fit_values <- fitMeasures(sem_fit)
+
+sem_fit_table <- tibble(
+  Measure = c(
+    "Chi-square", "Degrees of freedom", "p-value", "CFI", "TLI",
+    "RMSEA", "RMSEA 90% CI lower", "RMSEA 90% CI upper", "SRMR"
+  ),
+  Value = c(
+    pick_fit(sem_fit_values, "chisq.scaled", "chisq"),
+    pick_fit(sem_fit_values, "df.scaled", "df"),
+    pick_fit(sem_fit_values, "pvalue.scaled", "pvalue"),
+    pick_fit(sem_fit_values, "cfi.scaled", "cfi.robust", "cfi"),
+    pick_fit(sem_fit_values, "tli.scaled", "tli.robust", "tli"),
+    pick_fit(sem_fit_values, "rmsea.scaled", "rmsea.robust", "rmsea"),
+    pick_fit(sem_fit_values, "rmsea.ci.lower.scaled", "rmsea.ci.lower.robust", "rmsea.ci.lower"),
+    pick_fit(sem_fit_values, "rmsea.ci.upper.scaled", "rmsea.ci.upper.robust", "rmsea.ci.upper"),
+    pick_fit(sem_fit_values, "srmr")
+  )
+)
+
+sem_fit_table |>
+  mutate(Value = round(Value, 3)) |>
+  kable(caption = "Primary structural-model fit")
+```
+
+```{r, results='asis'}
+sem_cfi <- sem_fit_table$Value[sem_fit_table$Measure == "CFI"]
+sem_tli <- sem_fit_table$Value[sem_fit_table$Measure == "TLI"]
+sem_rmsea <- sem_fit_table$Value[sem_fit_table$Measure == "RMSEA"]
+sem_srmr <- sem_fit_table$Value[sem_fit_table$Measure == "SRMR"]
+
+fit_conclusion <- if (
+  sem_cfi >= .90 && sem_tli >= .90 && sem_rmsea <= .08 && sem_srmr <= .08
+) {
+  "The principal fit indices meet commonly used minimum guidelines, so the structural coefficients can be interpreted with the stated measurement and design limitations."
+} else {
+  "One or more principal fit indices do not meet commonly used minimum guidelines. Structural coefficients are reported, but they require caution and should not be treated as a well-fitting causal explanation."
+}
+
+cat(paste0(
+  "The model produced CFI = ", round(sem_cfi, 3),
+  ", TLI = ", round(sem_tli, 3),
+  ", RMSEA = ", round(sem_rmsea, 3),
+  ", and SRMR = ", round(sem_srmr, 3), ". ", fit_conclusion
+))
+```
+
+### Standardized Structural Paths
+
+```{r}
+primary_paths <- parameterEstimates(
+  sem_fit,
+  standardized = TRUE,
+  ci = TRUE,
+  level = .95
+) |>
+  filter(op == "~") |>
+  transmute(
+    Outcome = lhs,
+    Predictor = rhs,
+    Estimate = est,
+    SE = se,
+    CI_lower = ci.lower,
+    CI_upper = ci.upper,
+    p_value = pvalue,
+    Std_all = std.all
+  )
+
+primary_paths |>
+  mutate(across(c(Estimate, SE, CI_lower, CI_upper, p_value, Std_all), ~ round(.x, 3))) |>
+  kable(caption = "Primary-model structural coefficients")
+```
+
+### Hypothesis Testing
+
+```{r}
+get_primary_path <- function(outcome, predictor) {
+  primary_paths |>
+    filter(Outcome == outcome, Predictor == predictor) |>
+    slice(1)
+}
+
+h_r3_q32 <- get_primary_path("q32", "Employee_Proficiencies")
+h_h5b <- get_primary_path("q37r", "q32")
+h_direct <- get_primary_path("q37r", "Employee_Proficiencies")
+h_loan_q32 <- get_primary_path("q32", "loan_status")
+h_res_q32 <- get_primary_path("q32", "residence")
+h_loan_q37 <- get_primary_path("q37r", "loan_status")
+h_res_q37 <- get_primary_path("q37r", "residence")
+
+decision_positive <- function(est, p) {
+  ifelse(!is.na(p) & p < .05 & est > 0, "Supported", "Not supported")
+}
+
+hypothesis_table <- bind_rows(
+  tibble(
+    Hypothesis = "R3/R6 integrated path",
+    Structural_path = "Employee Proficiencies -> Q32",
+    Expected_direction = "Positive",
+    Std_estimate = h_r3_q32$Std_all,
+    p_value = h_r3_q32$p_value,
+    Decision = decision_positive(h_r3_q32$Std_all, h_r3_q32$p_value),
+    Interpretation = "Association between employee evaluations and perceived processing promptness"
+  ),
+  tibble(
+    Hypothesis = "H5b",
+    Structural_path = "Q32 -> Q37r",
+    Expected_direction = "Positive",
+    Std_estimate = h_h5b$Std_all,
+    p_value = h_h5b$p_value,
+    Decision = decision_positive(h_h5b$Std_all, h_h5b$p_value),
+    Interpretation = "Association between processing promptness and the overall operational evaluation"
+  ),
+  tibble(
+    Hypothesis = "R3/R6 integrated direct path",
+    Structural_path = "Employee Proficiencies -> Q37r",
+    Expected_direction = "Positive",
+    Std_estimate = h_direct$Std_all,
+    p_value = h_direct$p_value,
+    Decision = decision_positive(h_direct$Std_all, h_direct$p_value),
+    Interpretation = "Direct association between employee evaluations and the overall evaluation"
+  ),
+  tibble(
+    Hypothesis = c("Q27 control", "R4 control", "Q27 control", "R4 control"),
+    Structural_path = c(
+      "Current loan -> Q32", "Headquarters residence -> Q32",
+      "Current loan -> Q37r", "Headquarters residence -> Q37r"
+    ),
+    Expected_direction = "Non-directional",
+    Std_estimate = c(h_loan_q32$Std_all, h_res_q32$Std_all, h_loan_q37$Std_all, h_res_q37$Std_all),
+    p_value = c(h_loan_q32$p_value, h_res_q32$p_value, h_loan_q37$p_value, h_res_q37$p_value),
+    Decision = if_else(
+      c(h_loan_q32$p_value, h_res_q32$p_value, h_loan_q37$p_value, h_res_q37$p_value) < .05,
+      "Statistically associated",
+      "Not statistically associated"
+    ),
+    Interpretation = "Control association; not a standalone causal test"
+  )
+)
+
+hypothesis_table |>
+  mutate(across(c(Std_estimate, p_value), ~ round(.x, 3))) |>
+  kable(caption = "Primary-model hypothesis and control-path decisions")
+```
+
+“Not supported” means this sample does not provide enough evidence for the expected positive relationship. It does not prove that the relationship is absent in the full EFCU population.
+
+### Direct, Indirect, and Total Associations
+
+```{r}
+effect_table <- parameterEstimates(
+  sem_fit,
+  standardized = TRUE,
+  ci = TRUE,
+  level = .95
+) |>
+  filter(op == ":=") |>
+  transmute(
+    Effect = lhs,
+    Estimate = est,
+    SE = se,
+    CI_lower = ci.lower,
+    CI_upper = ci.upper,
+    p_value = pvalue,
+    Std_all = std.all
+  )
+
+direct_effect_row <- primary_paths |>
+  filter(Outcome == "q37r", Predictor == "Employee_Proficiencies") |>
+  transmute(
+    Effect = "direct",
+    Estimate,
+    SE,
+    CI_lower,
+    CI_upper,
+    p_value,
+    Std_all
+  )
+
+bind_rows(direct_effect_row, effect_table) |>
+  mutate(across(c(Estimate, SE, CI_lower, CI_upper, p_value, Std_all), ~ round(.x, 3))) |>
+  kable(caption = "Direct, indirect, and total associations")
+```
+
+```{r, results='asis'}
+indirect_row <- effect_table |>
+  filter(Effect == "indirect") |>
+  slice(1)
+
+indirect_supported <- nrow(indirect_row) == 1 &&
+  !is.na(indirect_row$p_value) && indirect_row$p_value < .05
+
+if (nrow(indirect_row) == 1) {
+  cat(paste0(
+    "The estimated indirect association is ", round(indirect_row$Estimate, 3),
+    " (95% CI [", round(indirect_row$CI_lower, 3), ", ",
+    round(indirect_row$CI_upper, 3), "], p = ",
+    round(indirect_row$p_value, 3), "). ",
+    if (indirect_supported) {
+      "The interval and p-value support an indirect association consistent with the proposed model. This is not proof of temporal mediation because all variables were measured in one cross-sectional survey."
+    } else {
+      "The sample does not provide sufficient evidence for the proposed indirect association. This does not establish that the process is absent in the population."
+    }
+  ))
+}
+```
+
+## Alternative Item-Level H5 Model
+
+This exploratory model tests H5a-H5d by entering Q31-Q34 as separate predictors of Q37r. Because the four items are related, they may overlap when explaining the outcome. This model is not presented as a latent Operational Effectiveness model.
+
+```{r}
+item_level_model <- '
+  Employee_Proficiencies =~ q3 + q4 + q5 + q6
+
+  q37r ~ h5a*q31 + h5b*q32 + h5c*q33 + h5d*q34 +
+          employee_direct*Employee_Proficiencies +
+          loan_control*loan_status + residence_control*residence
+'
+
+item_level_fit <- sem(
+  model = item_level_model,
+  data = case31,
+  ordered = c(employee_items, "q37r"),
+  estimator = "WLSMV",
+  missing = "pairwise",
+  std.lv = TRUE
+)
+
+stopifnot(lavInspect(item_level_fit, "converged"))
+```
+
+```{r}
+item_paths <- parameterEstimates(
+  item_level_fit,
+  standardized = TRUE,
+  ci = TRUE,
+  level = .95
+) |>
+  filter(op == "~", lhs == "q37r", rhs %in% c("q31", "q32", "q33", "q34")) |>
+  transmute(
+    Hypothesis = recode(
+      rhs,
+      q31 = "H5a",
+      q32 = "H5b",
+      q33 = "H5c",
+      q34 = "H5d"
+    ),
+    Predictor = rhs,
+    Outcome = lhs,
+    Estimate = est,
+    SE = se,
+    CI_lower = ci.lower,
+    CI_upper = ci.upper,
+    p_value = pvalue,
+    Std_all = std.all,
+    Decision = if_else(pvalue < .05 & std.all > 0, "Supported", "Not supported")
+  )
+
+item_paths |>
+  mutate(across(c(Estimate, SE, CI_lower, CI_upper, p_value, Std_all), ~ round(.x, 3))) |>
+  kable(caption = "Exploratory item-level tests of H5a-H5d")
+```
+
+The individual coefficients should be interpreted carefully because related predictors may compete to explain the same outcome.
+
+## Limited Theory-Based Model Review
+
+Modification indices are reviewed only as diagnostics. No new path is added only to improve model fit.
+
+```{r}
+mi_table <- modificationIndices(sem_fit, sort. = TRUE) |>
+  filter(mi >= 10) |>
+  select(lhs, op, rhs, mi, epc, sepc.all) |>
+  slice_head(n = 10)
+
+if (nrow(mi_table) == 0) {
+  tibble(Note = "No modification index was at least 10.") |>
+    kable(caption = "Largest modification indices")
+} else {
+  mi_table |>
+    mutate(across(c(mi, epc, sepc.all), ~ round(.x, 3))) |>
+    kable(caption = "Largest modification indices (MI >= 10)")
+}
+```
+
+Any future change should have a clear theoretical reason and should ideally be tested with a new sample.
+
+## Interpretation and Managerial Meaning
+
+```{r, results='asis'}
+strongest_primary <- primary_paths |>
+  filter(Predictor %in% c("Employee_Proficiencies", "q32")) |>
+  arrange(desc(abs(Std_all))) |>
+  slice(1)
+
+supported_h5_items <- item_paths |>
+  filter(Decision == "Supported") |>
+  pull(Predictor)
+
+cat("The primary model evaluates whether favorable employee assessments are associated with members' views of processing promptness and the credit union's overall management and operations. ")
+
+if (nrow(strongest_primary) == 1) {
+  cat(paste0(
+    "The largest focal standardized path is ", strongest_primary$Predictor,
+    " -> ", strongest_primary$Outcome, " (beta = ",
+    round(strongest_primary$Std_all, 3), "). "
+  ))
+}
+
+if (length(supported_h5_items) > 0) {
+  cat(paste0(
+    "In the item-level alternative, the supported H5 predictors are ",
+    paste(supported_h5_items, collapse = ", "),
+    ". Management should interpret these as priority areas for further investigation rather than proven causes of the overall rating."
+  ))
+} else {
+  cat("None of Q31-Q34 has a statistically supported unique positive coefficient after the related items and controls are entered together. This does not mean that these service dimensions are unimportant; their overlap and the small sample may make their separate effects difficult to distinguish.")
+}
+```
+
+For EFCU, employee service quality and loan-processing promptness should be treated as related but different parts of the member experience. Managers could monitor both areas together and focus on the service items supported in the alternative model.
+
+## Limitations
+
+- The data are cross-sectional, so the paths represent associations rather than causal or temporal effects.
+- The sample is modest, which reduces precision and can make separate H5 item effects difficult to distinguish.
+- Q32 and Q37r are single-item measures and therefore do not provide separate estimates of measurement error.
+- Operational Effectiveness failed as an eight-item latent construct in M13, so the present model uses a narrower observed operational indicator.
+- The survey and coding are from an earlier case context; member expectations and credit-union practices may have changed.
+- WLSMV with ordered outcomes is appropriate for the response scales, but its coefficients should be interpreted within the model rather than as ordinary least-squares effects.
+
+## Conclusion
+
+```{r, results='asis'}
+supported_primary <- hypothesis_table |>
+  filter(Decision == "Supported") |>
+  pull(Structural_path)
+
+if (length(supported_primary) > 0) {
+  cat(paste0(
+    "The primary model supports the following positive relationships: ",
+    paste(supported_primary, collapse = "; "), ". "
+  ))
+} else {
+  cat("The primary model does not provide sufficient evidence for the specified positive focal relationships. ")
+}
+
+cat(paste0(
+  "Employee Proficiencies was retained as a latent variable because its measurement evidence was acceptable, while Operational Effectiveness was represented by observed Q32 because the original multi-item factor was not defensible. ",
+  if (indirect_supported) {
+    "The indirect association through Q32 is statistically supported, although it cannot establish mediation or causality. "
+  } else {
+    "The indirect association through Q32 is not statistically supported in this sample. "
+  },
+  "Future research should use a larger sample, improve the multi-item measurement of operational effectiveness, and collect longitudinal or experimental evidence before making causal claims."
+))
+```
+
+## References
+
+Anderson, J. C., & Gerbing, D. W. (1988). Structural equation modeling in practice: A review and recommended two-step approach. *Psychological Bulletin, 103*(3), 411-423.
+
+Byrne, B. M. (2016). *Structural equation modeling with AMOS: Basic concepts, applications, and programming* (3rd ed.). Routledge.
+
+Hair, J. F., Black, W. C., Babin, B. J., & Anderson, R. E. (2019). *Multivariate data analysis* (8th ed.). Cengage.
+
+Rosseel, Y. (2012). lavaan: An R package for structural equation modeling. *Journal of Statistical Software, 48*(2), 1-36.
+
+## Appendix: Reproducibility and Publication Links
+
+### Reproducibility Notes
+
+- Analysis software: R and `lavaan`.
+- Primary estimator: WLSMV for ordered categorical indicators and outcomes.
+- Missing-data approach: pairwise present information under WLSMV.
+- Unit of analysis: one EFCU survey respondent.
+- Employee Proficiencies is latent; Q32, Q37r, Q27, and Q38 are observed variables.
+- The primary model was selected from case theory and the M13 measurement decision rather than by fit chasing.
+
+```{r}
+sessionInfo()
+```
+
+### Publication Links
+
+- [GitHub Repository](https://github.com/gracesen/IBM-6500-M15-Structural-Model-Hypothesis-Testing-with-Case-31)
+- [GitHub Pages Report](https://gracesen.github.io/IBM-6500-M15-Structural-Model-Hypothesis-Testing-with-Case-31/)
+
